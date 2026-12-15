@@ -2,7 +2,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![Deep Agents](https://img.shields.io/badge/Deep%20Agents-0.7-purple)
-![Tests](https://img.shields.io/badge/tests-37%20passing-brightgreen)
+[![Tests](https://github.com/YayCuShy/mi-muse/actions/workflows/tests.yml/badge.svg)](https://github.com/YayCuShy/mi-muse/actions/workflows/tests.yml)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 Un agente personal construido con **Deep Agents** sobre LangChain y
