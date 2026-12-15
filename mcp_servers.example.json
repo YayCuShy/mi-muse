@@ -1,0 +1,1 @@
+{"mcpServers":{"archivos":{"args":["-y","@modelcontextprotocol/server-filesystem","/ruta/a/la/carpeta/que/quieras/compartir"],"command":"npx","disabled":true},"hora":{"args":["examples/mcp_hora.py"],"command":"python"},"remoto-ejemplo":{"disabled":true,"headers":{"Authorization":"Bearer ${MI_TOKEN_MCP}"},"url":"https://ejemplo.com/mcp"}}}

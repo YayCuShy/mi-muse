@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mi-muse"
+version = "1.0.0"
+description = "Agente personal con Deep Agents, memoria, skills, Telegram, voz local y Google OAuth"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Javier Quejigo Calatayud" }]
+keywords = ["deep-agents", "langchain", "langgraph", "agente-personal", "mcp", "ollama"]
+
+requires-python = ">=3.11"
+dependencies = [
+    "deepagents>=0.7,<0.8",
+    "langchain>=1.7,<2",
+    "langgraph>=1.3,<2",
+    "python-dotenv>=1.0",
+    "langgraph-checkpoint-sqlite>=3,<4",
+    "httpx>=0.29",
+    "icalendar>=7",
+    "croniter>=8",
+    "recurring-ical-events>=3",
+]
+
+[project.urls]
+Homepage = "https://github.com/YayCuShy/mi-muse"
+Repository = "https://github.com/YayCuShy/mi-muse"
+
+[project.optional-dependencies]
+openai = ["langchain-openai"]
+anthropic = ["langchain-anthropic"]
+google = ["langchain-google-genai"]
+google-oauth = ["google-auth>=2", "google-auth-oauthlib>=1", "google-api-python-client>=2"]
+ollama = ["langchain-ollama"]
+browser = ["playwright>=1.40"]
+mcp = ["langchain-mcp-adapters>=0.3", "mcp>=1.0"]
+voz = ["faster-whisper>=1.0", "piper-tts>=1.0", "av>=11,<17", "sounddevice>=0.5"]
+api = ["langchain-openai", "langchain-anthropic", "langchain-google-genai"]
+todo = [
+    "langchain-ollama",
+    "langchain-openai",
+    "langchain-anthropic",
+    "langchain-google-genai",
+    "playwright>=1.40",
+    "langchain-mcp-adapters>=0.3",
+    "mcp>=1.0",
+    "faster-whisper>=1.0",
+    "piper-tts>=1.0",
+    "av>=11,<17",
+    "sounddevice>=0.5",
+    "google-auth>=2",
+    "google-auth-oauthlib>=1",
+    "google-api-python-client>=2",
+]
+dev = ["pytest>=8"]
+
+[project.scripts]
+mi-muse = "mi_muse.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
