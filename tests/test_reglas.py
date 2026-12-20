@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from mi_muse import rules
+from mi_muse import proactive, rules
 
 TZ = ZoneInfo("Europe/Madrid")
 NOW = datetime(2026, 12, 16, 10, 0, tzinfo=TZ)
@@ -125,6 +125,8 @@ reglas:
     sent = []
     fetcher = lambda url: RSS  # noqa: E731
     assert rules.check_rules(sent.append, now=NOW, fetcher=fetcher) == 2
+    # Cuentan para el límite diario del día inyectado, no del real.
+    assert proactive.sent_today(NOW) == 2
     assert any("Primera entrada" in text for text in sent)
     # Deduplicación por guid: segunda pasada, nada nuevo.
     assert rules.check_rules(sent.append, now=NOW, fetcher=fetcher) == 0

@@ -267,6 +267,7 @@ def _check_url(rule: dict, notifier, now: datetime, fetcher) -> int:
                     f"🔔 {rule['nombre']}: ya aparece «{contiene}» en "
                     f"{rule['url']}",
                     notifier,
+                    now=now,
                 )
             )
         return 0
@@ -276,6 +277,7 @@ def _check_url(rule: dict, notifier, now: datetime, fetcher) -> int:
                 f"regla:{rule['nombre']}:url:{digest}",
                 f"🔔 {rule['nombre']}: la página ha cambiado: {rule['url']}",
                 notifier,
+                now=now,
             )
         )
     return 0
@@ -317,7 +319,8 @@ def _check_rss(rule: dict, notifier, now: datetime, fetcher) -> int:
         if entry["enlace"]:
             text += f"\n{entry['enlace']}"
         sent += _emit(
-            f"regla:{rule['nombre']}:rss:{_hash(entry['id'])}", text, notifier
+            f"regla:{rule['nombre']}:rss:{_hash(entry['id'])}", text, notifier,
+            now=now,
         )
     return sent
 
@@ -361,6 +364,7 @@ def _check_mail(rule: dict, notifier, now: datetime, fetcher) -> int:
                     f"{headers.get('from', '?')}: "
                     f"{headers.get('subject', '(sin asunto)')}",
                     notifier,
+                    now=now,
                 )
             return sent
     except Exception:
@@ -395,6 +399,7 @@ def _check_mail(rule: dict, notifier, now: datetime, fetcher) -> int:
                 f"📩 {rule['nombre']}: correo de {from_header}: "
                 f"{subject_header or '(sin asunto)'}",
                 notifier,
+                now=now,
             )
     return sent
 
@@ -414,7 +419,7 @@ def _check_files(rule: dict, notifier, now: datetime, fetcher) -> int:
             f"regla:{rule['nombre']}:archivo:{path.resolve()}:"
             f"{int(path.stat().st_mtime)}"
         )
-        sent += _emit(key, f"📄 {rule['nombre']}: {path}", notifier)
+        sent += _emit(key, f"📄 {rule['nombre']}: {path}", notifier, now=now)
     return sent
 
 
@@ -451,6 +456,7 @@ def _check_calendar(rule: dict, notifier, now: datetime, fetcher) -> int:
                     f"regla:{rule['nombre']}:evento:{event.get('id')}:{start}",
                     f"⏰ {rule['nombre']}: {title} ({start})",
                     notifier,
+                    now=now,
                 )
             return sent
     except Exception:
@@ -476,6 +482,7 @@ def _check_calendar(rule: dict, notifier, now: datetime, fetcher) -> int:
                     f"regla:{rule['nombre']}:ical:{_hash(line)}",
                     f"⏰ {rule['nombre']}: {line.lstrip('- ')}",
                     notifier,
+                    now=now,
                 )
     return sent
 

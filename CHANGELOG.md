@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.4.1 — 2026-12-20
+
+- **Documentación**: guía de inicio, modos de uso de todos los comandos,
+  arquitectura con diagramas Mermaid y seguridad y privacidad, enlazadas
+  desde el README y el índice de `docs/`.
+- **CI**: el checkout de GitHub Actions usa `GIT_DEFAULT_HASH: sha256`,
+  necesario porque el repositorio usa identificadores SHA-256.
+- **Avisos proactivos**: briefing, ideas, reglas, cumpleaños, objetivos
+  parados y calendario se registran con la fecha inyectada cuando existe,
+  en vez de con la fecha real; el límite diario cuenta así el día correcto.
+- 88 tests en verde en Python 3.11 y 3.12.
+
 ## v1.4.0 — 2026-12-16
 
 - **Registro de decisiones**: título, contexto, decisión, motivo,

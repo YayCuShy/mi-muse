@@ -220,6 +220,21 @@ Prueba a pedirle:
 - `¿Qué eventos tengo esta semana y qué correos urgen?`
 - `Programa una tarea laborables a las 9: resume mi calendario y mi correo`
 
+## Documentación
+
+- [Índice de documentación](docs/README.md): rutas según quieras usar,
+  entender o desarrollar Mi Muse.
+- [Guía de inicio](docs/guia-de-inicio.md): solo chat, uso diario con
+  `todo` o memoria compartida.
+- [Modos de uso](docs/modos-de-uso.md): qué hace cada comando, si queda en
+  marcha y si pasa por Deep Agents.
+- [Arquitectura](docs/arquitectura.md): diagramas de componentes,
+  aprobaciones, proactividad, datos y MCP.
+- [Seguridad y privacidad](docs/seguridad-y-privacidad.md): permisos,
+  procesos sin supervisión, web local y secretos.
+- [Decisiones](docs/decisiones/README.md): el porqué de las elecciones
+  principales.
+
 ## Configuración opcional
 
 ### Telegram

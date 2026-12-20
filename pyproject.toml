@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mi-muse"
-version = "1.4.0"
+version = "1.4.1"
 description = "Tu agente personal con Deep Agents y memoria compartida MCP: identidad, decisiones, personas, objetivos, proactividad, Telegram y voz local"
 readme = "README.md"
 license = "MIT"

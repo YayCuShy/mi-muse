@@ -1,13 +1,14 @@
 """Tests de identidad, personas y objetivos (v1.2), sin red."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from itertools import cycle
 
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from mi_muse import goals, identity, people, watcher
+from mi_muse import goals, identity, people, proactive, watcher
 from mi_muse.agent import (
     WRITE_TOOLS,
     build_agent,
@@ -129,6 +130,10 @@ def test_watcher_cumpleanos_sin_duplicados():
     people.save_person("Lejos", cumpleanos="01-10")
     sent = []
     assert watcher.check_birthdays(sent.append, today=today) == 2
+    # Cuentan para el límite diario del día inyectado, no del real.
+    assert proactive.sent_today(
+        datetime(2026, 12, 16, 9, 0, tzinfo=ZoneInfo("Europe/Madrid"))
+    ) == 2
     assert any("Hoy es el cumpleaños de Hoy" in text for text in sent)
     assert any("En 7 días" in text and "EnUnaSemana" in text for text in sent)
     # Segunda pasada: sin duplicados.
