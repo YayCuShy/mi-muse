@@ -201,6 +201,15 @@ class TelegramBot:
         if not pending:
             self.send(chat_id, "No hay ninguna acción esperando aprobación.")
             return
+        from mi_muse.activity import log_activity
+
+        for action in pending["actions"]:
+            log_activity(
+                "telegram",
+                str(action.get("name", "?")),
+                "aprobada" if approved else "rechazada",
+                str(action.get("args", {})),
+            )
         decisions = [
             {"type": "approve"}
             if approved
@@ -217,6 +226,46 @@ class TelegramBot:
             return
         self._deliver(chat_id, result, pending["config"])
 
+    def _handle_photo(self, chat_id: int, message: dict) -> None:
+        from mi_muse.vision import (
+            model_supports_vision,
+            no_vision_message,
+            photo_payload,
+            vision_model_name,
+        )
+
+        if not model_supports_vision(vision_model_name()):
+            self.send(chat_id, no_vision_message())
+            return
+        caption = (message.get("caption") or "").strip() or "Describe esta imagen."
+        self._api("sendChatAction", {"chat_id": chat_id, "action": "typing"})
+        try:
+            # La foto de mayor tamaño es la última de la lista.
+            photo_path = self._download(message["photo"][-1]["file_id"])
+            payload = photo_payload(photo_path, caption)
+        except Exception as exc:
+            self.send(chat_id, f"No pude descargar la foto: {exc}")
+            return
+        config = {"configurable": {"thread_id": f"telegram-{chat_id}"}}
+        try:
+            from mi_muse.memory import record_message
+
+            record_message(f"telegram-{chat_id}", "javier", f"[foto] {caption}")
+        except Exception:
+            pass
+        agent = self._agent
+        if agent is None:
+            from mi_muse.agent import build_agent
+
+            agent = build_agent(model=vision_model_name())
+            self._agent = agent
+        try:
+            result = agent.invoke(payload, config)
+        except Exception as exc:
+            self.send(chat_id, f"Error del agente: {exc}")
+            return
+        self._deliver(chat_id, result, config)
+
     # --------------------------------------------------------- updates
     def handle_update(self, update: dict) -> None:
         callback = update.get("callback_query")
@@ -232,7 +281,8 @@ class TelegramBot:
         message = update.get("message") or {}
         text = (message.get("text") or "").strip()
         voice = message.get("voice") or message.get("audio")
-        if not text and not voice:
+        photo = message.get("photo")
+        if not text and not voice and not photo:
             return
         chat_id = message["chat"]["id"]
         user_id = message["from"]["id"]
@@ -246,7 +296,10 @@ class TelegramBot:
             )
             return
 
-        if voice and not text:
+        if photo:
+            # Solo tras comprobar autorización: sin ella ni se descarga.
+            self._handle_photo(chat_id, message)
+        elif voice and not text:
             self._api(
                 "sendChatAction", {"chat_id": chat_id, "action": "typing"}
             )
@@ -270,7 +323,8 @@ class TelegramBot:
             self.send(
                 chat_id,
                 "Tu Muse está listo. Escríbeme como en la CLI.\n"
-                "Comandos: /recuerdos, /olvida <id>, /perfil, /skills, /tareas",
+                "Comandos: /recuerdos, /olvida <id>, /perfil, /identidad, "
+                "/personas, /objetivos, /decisiones, /briefing, /ideas, /reglas, /actividad, /skills, /tareas",
             )
         elif text == "/recuerdos":
             memories = list_memories()
@@ -294,6 +348,63 @@ class TelegramBot:
             from mi_muse.memory import read_profile
 
             self.send(chat_id, read_profile() or "El perfil aún está vacío.")
+        elif text == "/identidad":
+            from mi_muse.identity import read_identity
+
+            self.send(chat_id, read_identity())
+        elif text == "/personas":
+            from mi_muse.people import format_people, list_people
+
+            self.send(chat_id, format_people(list_people()))
+        elif text == "/objetivos":
+            from mi_muse.goals import format_goals, list_goals
+
+            self.send(chat_id, format_goals(list_goals("todos")))
+        elif text == "/decisiones" or text.startswith("/decisiones "):
+            from mi_muse.decisions import (
+                format_decisions,
+                list_decisions,
+                search_decisions,
+            )
+
+            query = text.removeprefix("/decisiones").strip()
+            self.send(
+                chat_id,
+                format_decisions(
+                    search_decisions(query) if query else list_decisions("todas")
+                ),
+            )
+        elif text == "/briefing":
+            from mi_muse.proactive import compose_briefing
+
+            self.send(chat_id, compose_briefing())
+        elif text == "/ideas":
+            from mi_muse.proactive import format_ideas, list_ideas
+
+            self.send(chat_id, format_ideas(list_ideas()))
+        elif text.startswith(("/idea_aceptar ", "/idea_descartar ")):
+            from mi_muse.proactive import accept_idea, discard_idea
+
+            command, _, arg = text.partition(" ")
+            try:
+                idea_id = int(arg)
+            except ValueError:
+                self.send(chat_id, f"Uso: {command} <id>")
+                return
+            self.send(
+                chat_id,
+                accept_idea(idea_id)
+                if command == "/idea_aceptar"
+                else discard_idea(idea_id),
+            )
+        elif text == "/reglas":
+            from mi_muse.rules import format_rules
+
+            self.send(chat_id, format_rules())
+        elif text == "/actividad":
+            from mi_muse.activity import format_activity, list_activity
+
+            self.send(chat_id, format_activity(list_activity()))
         elif text == "/skills":
             from mi_muse.skills import list_skills
 

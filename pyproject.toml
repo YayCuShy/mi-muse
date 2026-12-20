@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mi-muse"
-version = "1.0.0"
-description = "Agente personal con Deep Agents, memoria, skills, Telegram, voz local y Google OAuth"
+version = "1.4.0"
+description = "Tu agente personal con Deep Agents y memoria compartida MCP: identidad, decisiones, personas, objetivos, proactividad, Telegram y voz local"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "Javier Quejigo Calatayud" }]
 keywords = ["deep-agents", "langchain", "langgraph", "agente-personal", "mcp", "ollama"]
 
@@ -22,6 +22,7 @@ dependencies = [
     "icalendar>=7",
     "croniter>=8",
     "recurring-ical-events>=3",
+    "pyyaml>=6",
 ]
 
 [project.urls]
@@ -32,6 +33,7 @@ Repository = "https://github.com/YayCuShy/mi-muse"
 openai = ["langchain-openai"]
 anthropic = ["langchain-anthropic"]
 google = ["langchain-google-genai"]
+documentos = ["pypdf>=5", "python-docx>=1"]
 google-oauth = ["google-auth>=2", "google-auth-oauthlib>=1", "google-api-python-client>=2"]
 ollama = ["langchain-ollama"]
 browser = ["playwright>=1.40"]
@@ -53,11 +55,14 @@ todo = [
     "google-auth>=2",
     "google-auth-oauthlib>=1",
     "google-api-python-client>=2",
+    "pypdf>=5",
+    "python-docx>=1",
 ]
 dev = ["pytest>=8"]
 
 [project.scripts]
 mi-muse = "mi_muse.cli:main"
+mi-muse-memoria = "memoria_muse.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,0 +1,23 @@
+# Mi Muse siempre encendido con Docker.
+#
+#   cp .env.example .env   # y rellénalo
+#   docker compose up -d --build
+#   docker compose logs -f
+#
+# Con Ollama en tu máquina, añade a .env:
+#   OLLAMA_HOST=http://host.docker.internal:11434
+services:
+  mi-muse:
+    build: .
+    container_name: mi-muse
+    restart: unless-stopped
+    env_file: .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+      - ./workspace_agente:/app/workspace_agente
+      # Descomenta si usas reglas de eventos (el archivo debe existir):
+      # - ./reglas.yaml:/app/reglas.yaml:ro
+      # Descomenta si autorizaste Google en tu máquina:
+      # - ./credentials.json:/app/credentials.json:ro

@@ -129,6 +129,16 @@ def run_scheduler(poll_seconds: int = 30) -> None:
     agent = build_agent(require_approval=False)
     while True:
         now = datetime.now(TZ)
+        # Capa de proactividad: briefing diario e ideas periódicas,
+        # con la misma deduplicación que el vigilante.
+        try:
+            from mi_muse.proactive import check_briefing, check_ideas
+            from mi_muse.watcher import notify
+
+            check_briefing(notify, now=now)
+            check_ideas(notify, now=now, agent=agent)
+        except Exception as exc:
+            print(f"Aviso: proactividad falló: {exc}", flush=True)
         for task in due_tasks(now):
             print(f"[{now:%H:%M}] Ejecutando tarea #{task['id']}: {task['nombre']}")
             _mark_run(task["id"], now)
@@ -149,6 +159,14 @@ def run_scheduler(poll_seconds: int = 30) -> None:
                 encoding="utf-8",
             )
             print(f"  Resultado en {out_file}")
+            from mi_muse.activity import log_activity
+
+            log_activity(
+                "scheduler",
+                f"tarea:{task['nombre']}",
+                "error" if text.startswith("Error ejecutando") else "hecho",
+                text,
+            )
             _notify(task, text)
         time.sleep(poll_seconds)
 

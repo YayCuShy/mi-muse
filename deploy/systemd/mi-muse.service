@@ -1,0 +1,24 @@
+# Unidad systemd de ejemplo: Mi Muse siempre encendido sin Docker.
+#
+# Instalación (usuario, sin root):
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/systemd/mi-muse.service ~/.config/systemd/user/
+#   # Edita WorkingDirectory y ExecStart con tus rutas reales.
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now mi-muse
+#   loginctl enable-linger $USER   # para que arranque sin iniciar sesión
+# Registros: journalctl --user -u mi-muse -f
+[Unit]
+Description=Mi Muse: agente personal siempre encendido
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/mi-muse
+ExecStart=%h/mi-muse/.venv/bin/mi-muse todo
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

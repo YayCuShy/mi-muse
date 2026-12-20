@@ -34,7 +34,16 @@ def _invoke(agent, payload, config):
         for interrupt in result["__interrupt__"]:
             value = interrupt.value if hasattr(interrupt, "value") else interrupt
             for action in value.get("action_requests", []):
-                if _ask_approval(action):
+                from mi_muse.activity import log_activity
+
+                approved = _ask_approval(action)
+                log_activity(
+                    "cli",
+                    str(action.get("name", "?")),
+                    "aprobada" if approved else "rechazada",
+                    str(action.get("args", {})),
+                )
+                if approved:
                     decisions.append({"type": "approve"})
                 else:
                     decisions.append(
@@ -42,7 +51,16 @@ def _invoke(agent, payload, config):
                     )
         result = agent.invoke(Command(resume={"decisions": decisions}), config)
     try:
-        user_text = payload["messages"][-1]["content"]
+        content = payload["messages"][-1]["content"]
+        user_text = (
+            content
+            if isinstance(content, str)
+            else next(
+                (c.get("text", "") for c in content if isinstance(c, dict)),
+                "[foto]",
+            )
+            + " [foto]"
+        )
         thread = config["configurable"]["thread_id"]
         record_exchange(thread, str(user_text), str(result["messages"][-1].content))
     except Exception:
@@ -69,7 +87,7 @@ def _payload(user_text: str) -> dict:
 def _chat(thread: str) -> None:
     agent = build_agent()
     config = {"configurable": {"thread_id": thread}}
-    print("Tu Muse está listo. Comandos: /recuerdos, /olvida <id>, /perfil, /skills, /reindexar, salir.\n")
+    print("Tu Muse está listo. Comandos: /recuerdos, /olvida <id>, /perfil, /identidad, /personas, /objetivos, /decisiones, /briefing, /ideas, /reglas, /actividad, /skills, /reindexar, salir.\n")
     while True:
         try:
             user_text = input("Tú: ").strip()
@@ -91,6 +109,70 @@ def _chat(thread: str) -> None:
             continue
         if user_text == "/perfil":
             print(read_profile() or "El perfil aún está vacío.")
+            continue
+        if user_text == "/identidad":
+            from mi_muse.identity import read_identity
+
+            print(read_identity())
+            continue
+        if user_text == "/personas":
+            from mi_muse.people import format_people, list_people
+
+            print(format_people(list_people()))
+            continue
+        if user_text == "/objetivos":
+            from mi_muse.goals import format_goals, list_goals
+
+            print(format_goals(list_goals("todos")))
+            continue
+        if user_text == "/decisiones" or user_text.startswith("/decisiones "):
+            from mi_muse.decisions import (
+                format_decisions,
+                list_decisions,
+                search_decisions,
+            )
+
+            query = user_text.removeprefix("/decisiones").strip()
+            print(
+                format_decisions(
+                    search_decisions(query) if query else list_decisions("todas")
+                )
+            )
+            continue
+        if user_text == "/briefing":
+            from mi_muse.proactive import compose_briefing
+
+            print(compose_briefing())
+            continue
+        if user_text == "/ideas":
+            from mi_muse.proactive import format_ideas, list_ideas
+
+            print(format_ideas(list_ideas()))
+            continue
+        if user_text.startswith(("/idea_aceptar ", "/idea_descartar ")):
+            from mi_muse.proactive import accept_idea, discard_idea
+
+            command, _, arg = user_text.partition(" ")
+            try:
+                idea_id = int(arg)
+            except ValueError:
+                print(f"Uso: {command} <id>")
+                continue
+            print(
+                accept_idea(idea_id)
+                if command == "/idea_aceptar"
+                else discard_idea(idea_id)
+            )
+            continue
+        if user_text == "/reglas":
+            from mi_muse.rules import format_rules
+
+            print(format_rules())
+            continue
+        if user_text == "/actividad":
+            from mi_muse.activity import format_activity, list_activity
+
+            print(format_activity(list_activity()))
             continue
         if user_text == "/skills":
             from mi_muse.skills import list_skills
@@ -190,6 +272,48 @@ def main() -> None:
     sub.add_parser("tareas", help="Listar las tareas programadas")
     sub.add_parser("telegram", help="Bot de Telegram (móvil)")
     sub.add_parser("google-auth", help="Autorizar Google (Calendar/Gmail/Drive)")
+    indexar_parser = sub.add_parser("indexar", help="Indexar documentos")
+    indexar_parser.add_argument("ruta", nargs="?", default="")
+    sub.add_parser("vigilar", help="Proactividad: correo, calendario y carpetas")
+    decisiones_parser = sub.add_parser(
+        "decisiones", help="Registro de decisiones (listar/exportar)"
+    )
+    decisiones_sub = decisiones_parser.add_subparsers(dest="decisiones_command")
+    decisiones_sub.add_parser("exportar", help="Exportar a Markdown estilo ADR")
+    mcp_memoria_parser = sub.add_parser(
+        "mcp-conocimiento",
+        help="Servidor MCP de memoria compartida (atajo de mi-muse-memoria)",
+    )
+    mcp_memoria_parser.add_argument(
+        "--http", type=int, nargs="?", const=8766, default=None,
+        metavar="PUERTO", help="HTTP en 127.0.0.1 (exige MEMORIA_TOKEN)",
+    )
+    mcp_memoria_parser.add_argument(
+        "--escribir", action="store_true",
+        help="Permitir escritura (equivale a MEMORIA_WRITE=1)",
+    )
+    sub.add_parser("briefing", help="Briefing diario: componer y enviar")
+    sub.add_parser("todo", help="Siempre encendido: bot + scheduler + vigilar")
+    backup_parser = sub.add_parser("backup", help="Copia de seguridad en zip")
+    backup_parser.add_argument("--salida", default="")
+    backup_parser.add_argument(
+        "--incluir-secretos", action="store_true",
+        help="Incluir .env y tokens (¡el zip pasa a ser sensible!)",
+    )
+    restore_parser = sub.add_parser("restaurar", help="Restaurar una copia")
+    restore_parser.add_argument("zip")
+    restore_parser.add_argument(
+        "--si", action="store_true", help="No pedir confirmación"
+    )
+    actividad_parser = sub.add_parser(
+        "actividad", help="Registro de actividad y aprobaciones"
+    )
+    actividad_parser.add_argument("--limite", type=int, default=30)
+    web_parser = sub.add_parser("web", help="Interfaz web local (chat y paneles)")
+    web_parser.add_argument("--puerto", type=int, default=None)
+    foto_parser = sub.add_parser("foto", help="Preguntar por una foto (visión)")
+    foto_parser.add_argument("ruta")
+    foto_parser.add_argument("pregunta", nargs="?", default="Describe esta imagen.")
     voz_parser = sub.add_parser("voz", help="Transcribir un audio con Whisper local")
     voz_parser.add_argument("archivo")
     decir_parser = sub.add_parser("decir", help="Sintetizar texto a wav con Piper")
@@ -206,7 +330,114 @@ def main() -> None:
     parser.add_argument("--thread", default="javier-1", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
-    if args.command == "google-auth":
+    if args.command == "decisiones":
+        from mi_muse.decisions import (
+            export_decisions,
+            format_decisions,
+            list_decisions,
+        )
+
+        if args.decisiones_command == "exportar":
+            written = export_decisions()
+            print(f"Exportadas {len(written) - 1} decisiones:")
+            for path in written:
+                print(f"  {path}")
+        else:
+            print(format_decisions(list_decisions("todas")))
+    elif args.command == "mcp-conocimiento":
+        from memoria_muse.server import main as memoria_main
+
+        memoria_argv = []
+        if args.http is not None:
+            memoria_argv += ["--http", str(args.http)]
+        if args.escribir:
+            memoria_argv.append("--escribir")
+        memoria_main(memoria_argv)
+    elif args.command == "indexar":
+        from mi_muse.documents import indexar_documentos
+
+        print(indexar_documentos.invoke({"ruta": args.ruta}))
+    elif args.command == "briefing":
+        from dotenv import load_dotenv
+
+        from mi_muse.proactive import compose_briefing
+        from mi_muse.watcher import notify
+
+        load_dotenv()
+        text = compose_briefing()
+        print(text)
+        # Pedido a mano: se envía también por Telegram/webhook aunque
+        # sea hora de silencio o ya se enviara el programado.
+        notify(text, force=True, echo=False)
+    elif args.command == "foto":
+        from dotenv import load_dotenv
+
+        from mi_muse.vision import (
+            model_supports_vision,
+            no_vision_message,
+            photo_payload,
+            vision_model_name,
+        )
+
+        load_dotenv()
+        if not model_supports_vision(vision_model_name()):
+            print(no_vision_message())
+        else:
+            agent = build_agent(model=vision_model_name())
+            config = {"configurable": {"thread_id": "javier-1"}}
+            try:
+                result = _invoke(
+                    agent, photo_payload(args.ruta, args.pregunta), config
+                )
+                print(result["messages"][-1].content)
+            except (FileNotFoundError, ValueError) as exc:
+                print(exc)
+    elif args.command == "todo":
+        from mi_muse.runall import run_all
+
+        run_all()
+    elif args.command == "backup":
+        from mi_muse.backup import create_backup, list_backup
+
+        if args.incluir_secretos:
+            print(
+                "⚠ La copia incluirá .env y tokens: guárdala como "
+                "guardarías tus contraseñas."
+            )
+        path = create_backup(
+            args.salida or None, include_secrets=args.incluir_secretos
+        )
+        print(f"Copia creada: {path}")
+        for name in list_backup(path):
+            print(f"  {name}")
+    elif args.command == "restaurar":
+        from mi_muse.backup import list_backup, restore_backup
+
+        print("La copia contiene:")
+        for name in list_backup(args.zip):
+            print(f"  {name}")
+        if not args.si:
+            answer = input(
+                "Esto sobrescribirá tus datos actuales. ¿Seguro? [s/N] "
+            ).strip().lower()
+            if answer not in {"s", "sí", "si"}:
+                print("Restauración cancelada.")
+                return
+        restored = restore_backup(args.zip)
+        print(f"Restaurados {len(restored)} archivos.")
+    elif args.command == "actividad":
+        from mi_muse.activity import format_activity, list_activity
+
+        print(format_activity(list_activity(args.limite)))
+    elif args.command == "web":
+        from mi_muse.webui import run_web
+
+        run_web(port=args.puerto)
+    elif args.command == "vigilar":
+        from mi_muse.watcher import run_watcher
+
+        run_watcher()
+    elif args.command == "google-auth":
         from mi_muse.google_tools import authorize
 
         print(authorize())

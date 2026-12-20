@@ -1,0 +1,50 @@
+# Reglas de eventos de tu Muse, sin tocar código.
+#
+# Copia este archivo como reglas.yaml (no se sube a git) y edítalo.
+# `mi-muse vigilar` las evalúa en cada pasada, con primera pasada
+# silenciosa, sin duplicados y respetando horas de silencio y el
+# límite diario de avisos. Consulta el estado con /reglas.
+#
+# Cada regla: nombre, tipo, activa (true por defecto) e
+# intervalo_minutos opcional para no mirarla en cada pasada.
+
+reglas:
+  # Avisa cuando aparezca un texto en una página (o cualquier cambio
+  # si quitas «contiene»). Solo URLs públicas http/https.
+  - nombre: Entradas del concierto
+    tipo: url_cambia
+    url: https://ejemplo.com/concierto
+    contiene: "Comprar entradas"
+    intervalo_minutos: 30
+    activa: false
+
+  # Avisa de entradas nuevas en un feed RSS/Atom.
+  - nombre: Blog favorito
+    tipo: rss
+    url: https://ejemplo.com/feed.xml
+    intervalo_minutos: 60
+    activa: false
+
+  # Avisa de correo sin leer que encaje (Gmail OAuth o IMAP ya
+  # configurados). «de» y/o «asunto», coincidencia parcial.
+  - nombre: Correo del banco
+    tipo: correo
+    de: banco
+    asunto: extracto
+    activa: false
+
+  # Avisa de archivos nuevos o modificados que encajen con el patrón
+  # glob (usa **/ para subcarpetas, p. ej. "**/*.pdf").
+  - nombre: Facturas nuevas
+    tipo: archivo
+    carpeta: ~/Descargas
+    patron: "factura*.pdf"
+    activa: false
+
+  # Avisa de eventos cuyo título contenga la palabra clave, con la
+  # antelación indicada (Google Calendar; con iCal, por días).
+  - nombre: Vuelos próximos
+    tipo: calendario
+    palabra_clave: vuelo
+    antelacion_minutos: 1440
+    activa: false

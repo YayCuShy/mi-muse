@@ -1,1 +1,35 @@
-{"mcpServers":{"archivos":{"args":["-y","@modelcontextprotocol/server-filesystem","/ruta/a/la/carpeta/que/quieras/compartir"],"command":"npx","disabled":true},"hora":{"args":["examples/mcp_hora.py"],"command":"python"},"remoto-ejemplo":{"disabled":true,"headers":{"Authorization":"Bearer ${MI_TOKEN_MCP}"},"url":"https://ejemplo.com/mcp"}}}
+{
+  "mcpServers": {
+    "memoria": {
+      "command": "mi-muse-memoria",
+      "args": [],
+      "env": {
+        "MEMORIA_WRITE": "1"
+      },
+      "disabled": true,
+      "_nota": "Servidor de conocimiento compartido (este repo). Mi Muse ya accede a la misma BD con sus herramientas internas; actívalo solo si quieres que también lo consuma por MCP como un cliente más. Otros agentes deben apuntar aquí."
+    },
+    "hora": {
+      "command": "python",
+      "args": [
+        "examples/mcp_hora.py"
+      ]
+    },
+    "archivos": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/ruta/a/la/carpeta/que/quieras/compartir"
+      ],
+      "disabled": true
+    },
+    "remoto-ejemplo": {
+      "url": "https://ejemplo.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MI_TOKEN_MCP}"
+      },
+      "disabled": true
+    }
+  }
+}
