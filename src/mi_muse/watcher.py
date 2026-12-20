@@ -61,14 +61,20 @@ def already_notified(key: str) -> bool:
         conn.close()
 
 
-def mark_notified(key: str, text: str) -> bool:
+def mark_notified(
+    key: str, text: str, now: datetime | None = None
+) -> bool:
     """Registra el aviso. False si ya existía (no repetir)."""
     conn = connect()
     try:
         _ensure(conn)
         cursor = conn.execute(
             "INSERT OR IGNORE INTO avisos (clave, texto, creado) VALUES (?, ?, ?)",
-            (key, text, datetime.now(TZ).isoformat(timespec="seconds")),
+            (
+                key,
+                text,
+                (now or datetime.now(TZ)).isoformat(timespec="seconds"),
+            ),
         )
         conn.commit()
         return cursor.rowcount > 0
@@ -77,7 +83,7 @@ def mark_notified(key: str, text: str) -> bool:
 
 
 def notify(text: str, urgent: bool = False, force: bool = False,
-           echo: bool = True) -> bool:
+           echo: bool = True, now: datetime | None = None) -> bool:
     """Envía el aviso. False si la proactividad lo frena (apagada,
     horas de silencio o límite diario); en ese caso no se marca como
     enviado y se reintentará en la siguiente pasada. Los eventos
@@ -85,7 +91,7 @@ def notify(text: str, urgent: bool = False, force: bool = False,
     if not force:
         from mi_muse.proactive import can_notify
 
-        if not can_notify(urgent=urgent):
+        if not can_notify(now, urgent=urgent):
             return False
     if echo:
         print(text, flush=True)
@@ -119,18 +125,24 @@ def notify(text: str, urgent: bool = False, force: bool = False,
     return True
 
 
-def _emit(key: str, text: str, notifier=notify, urgent: bool = False) -> bool:
+def _emit(
+    key: str,
+    text: str,
+    notifier=notify,
+    urgent: bool = False,
+    now: datetime | None = None,
+) -> bool:
     if already_notified(key):
         return False
     # Primero enviar, después marcar: si el aviso se frena por
     # silencio/apagado/límite, no queda registrado y se reintenta.
-    if urgent and notifier is notify:
-        sent = notify(text, urgent=True)
+    if notifier is notify:
+        sent = notify(text, urgent=urgent, now=now)
     else:
         sent = notifier(text)
     if sent is False:
         return False
-    marked = mark_notified(key, text)
+    marked = mark_notified(key, text, now=now)
     if marked:
         from mi_muse.activity import log_activity
 
@@ -240,7 +252,10 @@ def check_calendar(notifier=notify, now: datetime | None = None) -> int:
             f"a las {when:%H:%M}"
             + (f" en {event['location']}" if event.get("location") else "")
         )
-        sent += _emit(f"evento:{event.get('id')}:{start}", text, notifier, urgent=True)
+        sent += _emit(
+            f"evento:{event.get('id')}:{start}", text, notifier,
+            urgent=True, now=now,
+        )
     return sent
 
 
@@ -280,6 +295,8 @@ def check_folders(notifier=notify) -> int:
 def check_birthdays(notifier=notify, today: date | None = None) -> int:
     from mi_muse.people import upcoming_birthdays
 
+    now = datetime.combine(today, datetime.min.time(), TZ) if today else None
+
     sent = 0
     for person in upcoming_birthdays(today=today):
         when = person["fecha"]
@@ -293,12 +310,14 @@ def check_birthdays(notifier=notify, today: date | None = None) -> int:
             )
         if person["notas"]:
             text += f" Notas: {person['notas']}"
-        sent += _emit(key, text, notifier)
+        sent += _emit(key, text, notifier, now=now)
     return sent
 
 
 def check_stale_goals(notifier=notify, today: date | None = None) -> int:
     from mi_muse.goals import stale_goals
+
+    now = datetime.combine(today, datetime.min.time(), TZ) if today else None
 
     sent = 0
     for goal in stale_goals(today=today):
@@ -311,7 +330,7 @@ def check_stale_goals(notifier=notify, today: date | None = None) -> int:
         )
         if goal["proximo_paso"]:
             text += f" Próximo paso: {goal['proximo_paso']}"
-        sent += _emit(key, text, notifier)
+        sent += _emit(key, text, notifier, now=now)
     return sent
 
 

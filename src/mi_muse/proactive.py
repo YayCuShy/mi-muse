@@ -283,7 +283,7 @@ def check_briefing(notifier=None, now: datetime | None = None) -> int:
     if not can_notify(now):
         return 0
     key = f"briefing:{now.date().isoformat()}"
-    return int(_emit(key, compose_briefing(now), notifier))
+    return int(_emit(key, compose_briefing(now), notifier, now=now))
 
 
 # -------------------------------------------------------------------- ideas
@@ -514,4 +514,4 @@ def check_ideas(notifier=None, now: datetime | None = None, agent=None) -> int:
         f"Acepta con /idea_aceptar {idea['id']} o descarta con "
         f"/idea_descartar {idea['id']}."
     )
-    return int(_emit(f"idea:{idea['id']}", text, notifier))
+    return int(_emit(f"idea:{idea['id']}", text, notifier, now=now))
