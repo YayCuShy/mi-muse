@@ -347,6 +347,27 @@ def record_exchange(thread: str, user_text: str, assistant_text: str) -> None:
     record_message(thread, "muse", assistant_text)
 
 
+def recent_messages(thread: str, limit: int = 10) -> list[dict]:
+    """Últimos mensajes de un hilo, en orden cronológico.
+
+    Sirve para repintar el historial al rearrancar la CLI: la
+    conversación ya persistía en SQLite, pero no se veía.
+    """
+    if limit <= 0:
+        return []
+    conn = connect()
+    try:
+        _ensure_messages(conn)
+        rows = conn.execute(
+            "SELECT rol, texto, creado FROM mensajes WHERE thread = ? "
+            "ORDER BY id DESC LIMIT ?",
+            (thread, limit),
+        ).fetchall()
+        return [dict(row) for row in reversed(rows)]
+    finally:
+        conn.close()
+
+
 def search_conversations(query: str, limit: int = 20) -> list[dict]:
     terms = [t for t in _normalize(query).split() if len(t) > 2]
     if not terms:

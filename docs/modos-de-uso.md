@@ -60,7 +60,7 @@ En la columna «Deep Agents»:
 | `mi-muse backup [--salida ruta] [--incluir-secretos]` | Puntual | No | No; incluir secretos exige pedirlo expresamente | Ninguna especial | Crear una copia ZIP de datos, perfil, identidad, skills, reglas y notas |
 | `mi-muse restaurar copia.zip [--si]` | Puntual | No | Pide confirmación salvo `--si` | Una copia creada por `backup` | Restaurar datos, sobrescribiendo los actuales |
 | `mi-muse voz audio.ogg` | Puntual | No | No | Extra `voz`; Whisper se descarga la primera vez | Transcribir un archivo de audio con Whisper local |
-| `mi-muse decir "Hola" [--salida ruta.wav]` | Puntual | No | No | Extra `voz`; Piper y su voz se descargan la primera vez | Sintetizar texto a WAV con Piper local |
+| `mi-muse decir "Hola" [--salida ruta.wav] [--sin-reproducir]` | Puntual | No | No | Extra `voz`; Piper y su voz se descargan la primera vez | Sintetizar texto a WAV con Piper local y reproducirlo (salvo `--sin-reproducir`) |
 | `mi-muse-memoria` | Continuo mientras el cliente MCP lo mantiene abierto | No | Lectura local libre; escritura solo si se activa al arrancar | Extra `mcp`; opcionalmente `MEMORIA_DB_PATH`, `MEMORIA_WORKSPACE`, `MEMORIA_WRITE` | Compartir conocimiento con otros agentes por stdio |
 | `mi-muse-memoria --http [puerto]` | Proceso continuo | No | Token Bearer obligatorio; escritura solo si se activa | Extra `mcp`, `MEMORIA_TOKEN`; escucha solo en `127.0.0.1` | Compartir conocimiento con clientes MCP locales por HTTP |
 | `mi-muse mcp-conocimiento [--http [puerto]] [--escribir]` | Igual que el anterior | No | Igual que `mi-muse-memoria` | Igual que `mi-muse-memoria` | Atajo equivalente al servidor de memoria |
@@ -317,7 +317,7 @@ mi-muse voz audio.ogg
 mi-muse decir "Hola"
 ```
 
-`voz` solo transcribe con Whisper. `decir` solo sintetiza un WAV con Piper.
+`voz` solo transcribe con Whisper. `decir` sintetiza un WAV con Piper y lo reproduce; con `--sin-reproducir` solo guarda el archivo.
 Son útiles para comprobar la instalación de voz antes de usar `hablar` o las
 notas de voz de Telegram.
 

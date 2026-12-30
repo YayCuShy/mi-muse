@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from langgraph.types import Command
 
 from mi_muse.identity import agent_name, user_name
+from mi_muse.intents import Intent, detect_intent, resolve_intent
 
 PAGE = """<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
@@ -119,6 +120,8 @@ class WebApp:
     def __init__(self, agent=None):
         self._agent = agent
         self.pending_actions: list[dict] = []
+        # Intención explícita («recuerda que…») esperando decisión.
+        self.pending_intent: Intent | None = None
 
     @property
     def agent(self):
@@ -148,6 +151,19 @@ class WebApp:
         return {"respuesta": str(result["messages"][-1].content)}
 
     def chat(self, mensaje: str) -> dict:
+        # Orden explícita («recuerda que…»): router de intenciones
+        # compartido, con la aprobación de la propia página. No pasa
+        # por el modelo.
+        intent = detect_intent(mensaje)
+        if intent is not None:
+            self.pending_intent = intent
+            return {
+                "aprobacion": {
+                    "acciones": [
+                        {"nombre": intent.kind, "args": {"texto": intent.text}}
+                    ]
+                }
+            }
         from mi_muse.cli import _payload
 
         config = {"configurable": {"thread_id": "web-1"}}
@@ -155,6 +171,12 @@ class WebApp:
         return self._deliver(result)
 
     def approve(self, aprobado: bool) -> dict:
+        if self.pending_intent is not None:
+            intent, self.pending_intent = self.pending_intent, None
+            message = resolve_intent(
+                intent, aprobado, thread="web-1", source="web"
+            )
+            return {"respuesta": message}
         if not self.pending_actions:
             return {"respuesta": "No hay ninguna acción esperando aprobación."}
         from mi_muse.activity import log_activity

@@ -31,6 +31,7 @@ from pathlib import Path
 import httpx
 from langgraph.types import Command
 
+from mi_muse.intents import Intent, detect_intent, resolve_intent
 from mi_muse.memory import delete_memory, list_memories
 from mi_muse.scheduler import list_tasks
 
@@ -73,6 +74,8 @@ class TelegramBot:
         # api(method, payload) -> dict; inyectable para tests.
         self._api = api or self._http_api
         self._pending: dict[int, dict] = {}  # chat_id -> {config, actions}
+        # Intención explícita («recuerda que…») esperando botón.
+        self._pending_intent: dict[int, Intent] = {}
 
     # ------------------------------------------------------------- API
     def _http_api(self, method: str, payload: dict) -> dict:
@@ -180,6 +183,18 @@ class TelegramBot:
 
     def _ask_agent(self, chat_id: int, text: str) -> None:
         config = {"configurable": {"thread_id": f"telegram-{chat_id}"}}
+        # Orden explícita («recuerda que…»): router de intenciones
+        # compartido, con aprobación por botones. No pasa por el
+        # modelo; el historial lo registra resolve_intent al decidir.
+        intent = detect_intent(text)
+        if intent is not None:
+            self._pending_intent[chat_id] = intent
+            self.send(
+                chat_id,
+                f"⚠ {intent.describe()}\n¿Lo apruebas?",
+                buttons=True,
+            )
+            return
         try:
             from mi_muse.memory import record_message
 
@@ -197,6 +212,16 @@ class TelegramBot:
         self._deliver(chat_id, result, config)
 
     def _resolve_approval(self, chat_id: int, approved: bool) -> None:
+        intent = self._pending_intent.pop(chat_id, None)
+        if intent is not None:
+            message = resolve_intent(
+                intent,
+                approved,
+                thread=f"telegram-{chat_id}",
+                source="telegram",
+            )
+            self.send(chat_id, message)
+            return
         pending = self._pending.get(chat_id)
         if not pending:
             self.send(chat_id, "No hay ninguna acción esperando aprobación.")

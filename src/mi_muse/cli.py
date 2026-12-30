@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import argparse
+import os
+import threading
 from pathlib import Path
 
 from langgraph.types import Command
 
 from mi_muse.agent import build_agent
+from mi_muse.intents import detect_intent, execute_intent
 from mi_muse.memory import (
     delete_memory,
     list_memories,
     read_profile,
+    recent_messages,
     record_exchange,
     reindex_memories,
 )
@@ -26,10 +30,73 @@ def _ask_approval(action: dict) -> bool:
     return answer in {"s", "sí", "si", "y", "yes"}
 
 
-def _invoke(agent, payload, config):
-    """Invoca el agente resolviendo aprobaciones hasta que termine."""
-    result = agent.invoke(payload, config)
-    while result.get("__interrupt__"):
+def _chunk_text(content) -> str:
+    """Texto de un chunk de streaming (str o bloques de contenido)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            block.get("text", "")
+            for block in content
+            if isinstance(block, dict) and block.get("type") in (None, "text")
+        )
+    return ""
+
+
+def _stream_once(agent, payload, config, print_fn=print):
+    """Una pasada en streaming. Devuelve (resultado, texto_impreso).
+
+    Combina los modos `messages` (tokens del modelo principal) y
+    `values` (estado final, incluidos los interrupts de aprobación).
+    Los tokens de subagentes no se imprimen: sin `subgraphs=True`
+    solo llega el grafo principal.
+    """
+    result: dict = {}
+    printed: list[str] = []
+    for mode, data in agent.stream(
+        payload, config, stream_mode=["messages", "values"]
+    ):
+        if mode == "values" and isinstance(data, dict):
+            result = data
+        elif mode == "messages":
+            chunk, metadata = data
+            if isinstance(metadata, dict) and metadata.get("langgraph_node") not in (
+                None,
+                "model",
+            ):
+                continue
+            text = _chunk_text(getattr(chunk, "content", ""))
+            if text:
+                if not printed:
+                    print_fn("\nMuse: ", end="", flush=True)
+                print_fn(text, end="", flush=True)
+                printed.append(text)
+    if printed:
+        print_fn()
+    return result, "".join(printed)
+
+
+def _invoke(agent, payload, config, stream: bool = False, print_fn=print):
+    """Invoca el agente resolviendo aprobaciones hasta que termine.
+
+    Con `stream=True` imprime la respuesta token a token si el
+    agente lo soporta; si no, cae a la invocación normal. Devuelve
+    (resultado, texto_ya_impreso): el llamante solo repinta la
+    respuesta si el segundo valor viene vacío.
+    """
+    use_stream = stream and hasattr(agent, "stream")
+    printed = ""
+    current = payload
+    while True:
+        if use_stream:
+            result, chunk_printed = _stream_once(
+                agent, current, config, print_fn=print_fn
+            )
+            printed += chunk_printed
+        else:
+            result = agent.invoke(current, config)
+        if not result.get("__interrupt__"):
+            break
         decisions = []
         for interrupt in result["__interrupt__"]:
             value = interrupt.value if hasattr(interrupt, "value") else interrupt
@@ -49,7 +116,7 @@ def _invoke(agent, payload, config):
                     decisions.append(
                         {"type": "reject", "message": "Javier no lo ha aprobado."}
                     )
-        result = agent.invoke(Command(resume={"decisions": decisions}), config)
+        current = Command(resume={"decisions": decisions})
     try:
         content = payload["messages"][-1]["content"]
         user_text = (
@@ -65,7 +132,7 @@ def _invoke(agent, payload, config):
         record_exchange(thread, str(user_text), str(result["messages"][-1].content))
     except Exception:
         pass
-    return result
+    return result, printed
 
 
 def _payload(user_text: str) -> dict:
@@ -84,9 +151,104 @@ def _payload(user_text: str) -> dict:
     return payload
 
 
+def _handle_intent(user_text: str, thread: str, input_fn=input, print_fn=print) -> bool:
+    """Orden explícita («recuerda que…») vía el router de intenciones.
+
+    La detección y el guardado viven en `mi_muse.intents`, compartidos
+    con Telegram y la web; aquí solo se aporta la aprobación s/N de la
+    terminal. True si el mensaje era una intención y ya está resuelto.
+    """
+    intent = detect_intent(user_text)
+    if intent is None:
+        return False
+
+    def approve(intent) -> bool:
+        print_fn(f"\n⚠ {intent.describe()}")
+        try:
+            answer = input_fn("¿Lo apruebas? [s/N] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+        return answer in {"s", "sí", "si", "y", "yes"}
+
+    message = execute_intent(
+        intent, thread=thread, source="cli", approve=approve
+    )
+    if message == "No lo guardo.":
+        print_fn(message)
+    else:
+        print_fn(f"Muse: {message}\n")
+    return True
+
+
+def _print_history(thread: str, print_fn=print) -> None:
+    """Repinta los últimos mensajes del hilo al arrancar.
+
+    MUSE_CLI_HISTORY fija cuántos (por defecto 10; 0 lo apaga).
+    """
+    try:
+        limit = int(os.getenv("MUSE_CLI_HISTORY", "10"))
+    except ValueError:
+        limit = 10
+    messages = recent_messages(thread, limit)
+    if not messages:
+        return
+    print_fn("— conversación anterior —")
+    for message in messages:
+        who = "Tú" if message["rol"] == "javier" else "Muse"
+        text = str(message["texto"]).strip()
+        if len(text) > 500:
+            text = text[:500] + "…"
+        print_fn(f"{who}: {text}")
+    print_fn("— fin del historial —\n")
+
+
+def _scheduler_notices(last_id: int) -> tuple[list[dict], int]:
+    """Avisos del scheduler posteriores a `last_id` en actividad."""
+    from mi_muse.activity import list_activity
+
+    entries = list_activity(50)
+    new_last = max([last_id] + [int(e["id"]) for e in entries])
+    notices = [
+        e
+        for e in reversed(entries)
+        if int(e["id"]) > last_id and e["origen"] == "scheduler"
+    ]
+    return notices, new_last
+
+
+def _watch_scheduler(stop: threading.Event, print_fn=print) -> None:
+    """Hilo que avisa en esta terminal cuando el scheduler termina
+    una tarea, aunque corra en otro proceso: la actividad vive en
+    el mismo SQLite. MUSE_CLI_SCHEDULER_NOTICES=0 lo apaga."""
+    if os.getenv("MUSE_CLI_SCHEDULER_NOTICES", "1") == "0":
+        return
+    try:
+        _, last_id = _scheduler_notices(0)
+    except Exception:
+        return
+    while not stop.wait(5):
+        try:
+            notices, last_id = _scheduler_notices(last_id)
+        except Exception:
+            continue
+        for notice in notices:
+            print_fn(
+                f"\n⏰ Scheduler · {notice['accion']} · {notice['resultado']}"
+                + (f"\n   {notice['resumen'][:200]}" if notice["resumen"] else "")
+                + "\nTú: ",
+                end="",
+                flush=True,
+            )
+
+
 def _chat(thread: str) -> None:
     agent = build_agent()
     config = {"configurable": {"thread_id": thread}}
+    _print_history(thread)
+    stop_notices = threading.Event()
+    threading.Thread(
+        target=_watch_scheduler, args=(stop_notices,), daemon=True
+    ).start()
     print("Tu Muse está listo. Comandos: /recuerdos, /olvida <id>, /perfil, /identidad, /personas, /objetivos, /decisiones, /briefing, /ideas, /reglas, /actividad, /skills, /reindexar, salir.\n")
     while True:
         try:
@@ -98,6 +260,8 @@ def _chat(thread: str) -> None:
             continue
         if user_text.lower() in {"salir", "exit", "quit"}:
             break
+        if _handle_intent(user_text, thread):
+            continue
         if user_text == "/recuerdos":
             memories = list_memories()
             print(
@@ -196,8 +360,16 @@ def _chat(thread: str) -> None:
             print("Borrado." if delete_memory(memory_id) else "No existe ese id.")
             continue
 
-        result = _invoke(agent, _payload(user_text), config)
-        print(f"\nMuse: {result['messages'][-1].content}\n")
+        result, printed = _invoke(
+            agent,
+            _payload(user_text),
+            config,
+            stream=os.getenv("MUSE_CLI_STREAM", "1") != "0",
+        )
+        if not printed:
+            print(f"\nMuse: {result['messages'][-1].content}\n")
+        else:
+            print()
 
 
 def _voice_chat(
@@ -248,7 +420,11 @@ def _voice_chat(
             print_fn("No te entendí, inténtalo otra vez.")
             continue
         print_fn(f"Tú: {text}")
-        result = _invoke(
+        if _handle_intent(
+            text, thread, input_fn=input_fn, print_fn=print_fn
+        ):
+            continue
+        result, _printed = _invoke(
             agent,
             {"messages": [{"role": "user", "content": text}]},
             config,
@@ -316,9 +492,15 @@ def main() -> None:
     foto_parser.add_argument("pregunta", nargs="?", default="Describe esta imagen.")
     voz_parser = sub.add_parser("voz", help="Transcribir un audio con Whisper local")
     voz_parser.add_argument("archivo")
-    decir_parser = sub.add_parser("decir", help="Sintetizar texto a wav con Piper")
+    decir_parser = sub.add_parser(
+        "decir", help="Decir texto en voz alta con Piper (y guardar el wav)"
+    )
     decir_parser.add_argument("texto")
     decir_parser.add_argument("--salida", default="data/respuesta.wav")
+    decir_parser.add_argument(
+        "--sin-reproducir", action="store_true",
+        help="Solo sintetizar el wav, sin reproducirlo",
+    )
     hablar_parser = sub.add_parser(
         "hablar", help="Hablarle por el micrófono del PC"
     )
@@ -386,7 +568,7 @@ def main() -> None:
             agent = build_agent(model=vision_model_name())
             config = {"configurable": {"thread_id": "javier-1"}}
             try:
-                result = _invoke(
+                result, _printed = _invoke(
                     agent, photo_payload(args.ruta, args.pregunta), config
                 )
                 print(result["messages"][-1].content)
@@ -448,9 +630,15 @@ def main() -> None:
 
         print(transcribe_audio(args.archivo))
     elif args.command == "decir":
-        from mi_muse.voice import synthesize_speech
+        from mi_muse.voice import play_audio, synthesize_speech
 
-        print(synthesize_speech(args.texto, args.salida))
+        wav = synthesize_speech(args.texto, args.salida)
+        print(wav)
+        if not args.sin_reproducir:
+            try:
+                play_audio(wav)
+            except Exception as exc:
+                print(f"(No pude reproducirlo: {exc})")
     elif args.command == "telegram":
         from mi_muse.telegram import run_telegram
 

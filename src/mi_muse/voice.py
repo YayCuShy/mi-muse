@@ -13,8 +13,10 @@ Instalación: pip install -e ".[voz]"
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
+import warnings
 import wave
 from pathlib import Path
 
@@ -28,9 +30,27 @@ def _missing(package: str) -> RuntimeError:
     )
 
 
+def _quiet_huggingface() -> None:
+    """Silencia el ruido conocido de la descarga del modelo Whisper.
+
+    En Windows sin symlinks, huggingface_hub avisa en cada arranque
+    de que la caché funciona «degradada» y de que la petición va sin
+    autenticar. Es inofensivo y no requiere token: solo ensucia la
+    terminal. Los errores de verdad siguen saliendo.
+    """
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+    logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
+    warnings.filterwarnings(
+        "ignore",
+        message=r".*cache-system uses symlinks.*",
+        category=UserWarning,
+    )
+
+
 def transcribe_audio(path: str | Path, language: str = "es") -> str:
     """Transcribe un archivo de audio (ogg, wav, mp3...) a texto."""
     global _whisper
+    _quiet_huggingface()
     if _whisper is None:
         try:
             from faster_whisper import WhisperModel

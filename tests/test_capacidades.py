@@ -123,7 +123,7 @@ def test_aprobacion_antes_de_escribir(monkeypatch, tmp_path):
     agent = _fake_agent()
     config = {"configurable": {"thread_id": "aprobacion"}}
     monkeypatch.setattr("builtins.input", lambda prompt="": "s")
-    result = _invoke(
+    result, _printed = _invoke(
         agent,
         {"messages": [{"role": "user", "content": "Guarda una nota"}]},
         config,
